@@ -1,0 +1,12 @@
+{
+  "name": "folder-tree-ux",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "packageManager": "pnpm@9.10.0",
+  "scripts": {
+    "dev": "pnpm --filter @workspace/tree-ux-demo dev",
+    "build": "pnpm --filter @workspace/tree-ux-demo build",
+    "lint": "pnpm --filter @workspace/tree-ux-demo lint"
+  }
+}
