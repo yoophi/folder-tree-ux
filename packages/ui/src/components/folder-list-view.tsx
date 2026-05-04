@@ -60,6 +60,29 @@ function collectFolderIds(nodes: FolderListNode[]): string[] {
   })
 }
 
+function findBreadcrumbById(
+  nodes: FolderListNode[],
+  selectedId: string | undefined,
+): FolderListNode[] {
+  if (!selectedId) {
+    return []
+  }
+
+  for (const node of nodes) {
+    if (node.id === selectedId) {
+      return [node]
+    }
+
+    const childBreadcrumb = findBreadcrumbById(node.children ?? [], selectedId)
+
+    if (childBreadcrumb.length > 0) {
+      return [node, ...childBreadcrumb]
+    }
+  }
+
+  return []
+}
+
 function findVisibleNodeIndex(
   visibleNodes: FlattenedFolderListNode[],
   nodeId: string | undefined,
@@ -109,6 +132,10 @@ export function FolderListView({
   const visibleNodes = React.useMemo(
     () => flattenNodes(nodes, visibleExpandedIdSet),
     [nodes, visibleExpandedIdSet],
+  )
+  const breadcrumb = React.useMemo(
+    () => findBreadcrumbById(nodes, selectedId),
+    [nodes, selectedId],
   )
 
   const toggleFolder = React.useCallback(
@@ -214,76 +241,97 @@ export function FolderListView({
 
   return (
     <div
-      role="tree"
-      aria-label="Folder list"
       className={cn(
         "overflow-hidden rounded-lg border bg-card text-card-foreground shadow-sm",
         className,
       )}
     >
-      {visibleNodes.map((item) => {
-        const isFolder = item.node.type === "folder"
-        const isExpanded = visibleExpandedIdSet.has(item.node.id)
-        const isSelected = selectedId === item.node.id
-        const hasChildren = Boolean(item.node.children?.length)
+      <div role="tree" aria-label="Folder list">
+        {visibleNodes.map((item) => {
+          const isFolder = item.node.type === "folder"
+          const isExpanded = visibleExpandedIdSet.has(item.node.id)
+          const isSelected = selectedId === item.node.id
+          const hasChildren = Boolean(item.node.children?.length)
 
-        return (
-          <div
-            key={item.node.id}
-            ref={(element) => {
-              if (element) {
-                rowRefs.current.set(item.node.id, element)
-              } else {
-                rowRefs.current.delete(item.node.id)
-              }
-            }}
-            role="treeitem"
-            aria-expanded={isFolder ? isExpanded : undefined}
-            aria-selected={isSelected}
-            tabIndex={isSelected ? 0 : -1}
-            className={cn(
-              "group flex h-9 cursor-default select-none items-center gap-2 border-b px-3 text-sm outline-none last:border-b-0 focus-visible:bg-accent focus-visible:text-accent-foreground",
-              "hover:bg-accent/70 hover:text-accent-foreground",
-              isSelected && "bg-accent text-accent-foreground",
-            )}
-            style={{ paddingLeft: `${12 + item.depth * indentStep}px` }}
-            onClick={() => selectNode(item.node)}
-            onKeyDown={(event) => handleKeyDown(event, item)}
-          >
-            {isFolder && collapsible ? (
+          return (
+            <div
+              key={item.node.id}
+              ref={(element) => {
+                if (element) {
+                  rowRefs.current.set(item.node.id, element)
+                } else {
+                  rowRefs.current.delete(item.node.id)
+                }
+              }}
+              role="treeitem"
+              aria-expanded={isFolder ? isExpanded : undefined}
+              aria-selected={isSelected}
+              tabIndex={isSelected ? 0 : -1}
+              className={cn(
+                "group flex h-9 cursor-default select-none items-center gap-2 border-b px-3 text-sm outline-none last:border-b-0 focus-visible:bg-accent focus-visible:text-accent-foreground",
+                "hover:bg-accent/70 hover:text-accent-foreground",
+                isSelected && "bg-accent text-accent-foreground",
+              )}
+              style={{ paddingLeft: `${12 + item.depth * indentStep}px` }}
+              onClick={() => selectNode(item.node)}
+              onKeyDown={(event) => handleKeyDown(event, item)}
+            >
+              {isFolder && collapsible ? (
+                <button
+                  type="button"
+                  aria-label={isExpanded ? "Collapse folder" : "Expand folder"}
+                  className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-background/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  disabled={!hasChildren}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    toggleFolder(item.node)
+                    selectNode(item.node)
+                  }}
+                >
+                  {hasChildren && isExpanded ? (
+                    <ChevronDown className="size-4" />
+                  ) : hasChildren ? (
+                    <ChevronRight className="size-4" />
+                  ) : null}
+                </button>
+              ) : (
+                <span className="size-5 shrink-0" />
+              )}
+
+              {isFolder && isExpanded ? (
+                <FolderOpen className="size-4 shrink-0 text-sky-600" />
+              ) : isFolder ? (
+                <Folder className="size-4 shrink-0 text-sky-600" />
+              ) : (
+                <File className="size-4 shrink-0 text-muted-foreground" />
+              )}
+
+              <span className="min-w-0 flex-1 truncate">{item.node.name}</span>
+            </div>
+          )
+        })}
+      </div>
+      <div className="flex h-9 items-center gap-1 border-t bg-muted/30 px-3 text-xs text-muted-foreground">
+        {breadcrumb.length > 0 ? (
+          breadcrumb.map((node, index) => (
+            <React.Fragment key={node.id}>
+              {index > 0 ? <ChevronRight className="size-3 shrink-0" /> : null}
               <button
                 type="button"
-                aria-label={isExpanded ? "Collapse folder" : "Expand folder"}
-                className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-background/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                disabled={!hasChildren}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  toggleFolder(item.node)
-                  selectNode(item.node)
-                }}
+                className={cn(
+                  "min-w-0 truncate rounded-sm px-1 py-0.5 text-left outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring",
+                  index === breadcrumb.length - 1 && "text-foreground",
+                )}
+                onClick={() => selectNode(node)}
               >
-                {hasChildren && isExpanded ? (
-                  <ChevronDown className="size-4" />
-                ) : hasChildren ? (
-                  <ChevronRight className="size-4" />
-                ) : null}
+                {node.name}
               </button>
-            ) : (
-              <span className="size-5 shrink-0" />
-            )}
-
-            {isFolder && isExpanded ? (
-              <FolderOpen className="size-4 shrink-0 text-sky-600" />
-            ) : isFolder ? (
-              <Folder className="size-4 shrink-0 text-sky-600" />
-            ) : (
-              <File className="size-4 shrink-0 text-muted-foreground" />
-            )}
-
-            <span className="min-w-0 flex-1 truncate">{item.node.name}</span>
-          </div>
-        )
-      })}
+            </React.Fragment>
+          ))
+        ) : (
+          <span>No item selected</span>
+        )}
+      </div>
     </div>
   )
 }
